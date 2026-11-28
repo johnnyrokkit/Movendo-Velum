@@ -4,7 +4,8 @@ The published files are PyTorch pickles, a format that can run code when it is l
 whose SHA-256 is not the one recorded below (the files as tested on 2026-11-28), loads it once, and writes ONNX, which
 the service loads instead. Needs requirements-convert.txt.
 
-    python scripts/convert.py path/to/best.pt path/to/yolov8m-face.pt
+    python scripts/convert.py path/to/best.pt                           plates only (the default mode)
+    python scripts/convert.py path/to/best.pt path/to/yolov8m-face.pt   plates and faces (BLUR_FACES=true)
 """
 import hashlib
 import shutil
@@ -27,7 +28,7 @@ def sha256(path: str) -> str:
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     for name, path in zip(("plates", "faces"), sys.argv[1:]):
         got = sha256(path)
