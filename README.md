@@ -2,20 +2,29 @@
 
 Velum is Latin for a veil. Repository: `movendo-velum`.
 
-A small service that blurs number plates and faces in a photograph of a car. A photo goes in; the same photo comes
-back with plates and faces blurred and all metadata removed. It runs on CPU, stores nothing and calls nothing else.
+A small service that blurs number plates in a photograph of a car. A photo goes in; the same photo comes back with
+plates blurred and all metadata removed. It runs on CPU, stores nothing and calls nothing else.
+
+**Plates only by default.** It can blur faces too (`BLUR_FACES=true`), but that is off, and the face model is not
+needed to build or run it, until the rights to a face model are settled (see Status).
 
 It is published separately from the Movendo site because it is built on AGPL-licensed work (see Licence).
 
+## Source
+
+This service's source code is at <https://github.com/johnnyrokkit/Movendo-Velum>. Every `/blur` answer carries that
+address in `X-Velum-Source`, `/health` reports it, and `GET /source` redirects to it, so a site that uses the service
+can show its users where the source is. If you run a changed copy, set `VELUM_SOURCE_URL` to your own source.
+
 ## Status: not for production yet
 
-The detection works (see Results). The rights to two sets of model weights are **not settled**, so the weights are
-not in this repository and the service must not be deployed for public use until they are:
+The detection works (see Results). No model weights are in this repository. The plate model is close to clear and
+waits on its author's word; the face model is not cleared, which is why faces are off by default:
 
 | Part | Source | Stated licence | Open question |
 |---|---|---|---|
-| Plate model | [varungupta31/dashcam_anonymizer](https://github.com/varungupta31/dashcam_anonymizer), `best.pt` | Code MIT. **No licence stated for the weights.** Trained with Ultralytics YOLOv8 on Open Images V7. | The author's licence for the weights, and commercial use. |
-| Face model | [akanametov/yolo-face](https://github.com/akanametov/yolo-face), `yolov8m-face.pt` | Repository GPL-3.0. Trained on WIDER FACE. | Whether WIDER FACE's terms allow a commercial product. |
+| Plate model | [varungupta31/dashcam_anonymizer](https://github.com/varungupta31/dashcam_anonymizer), `best.pt` | Code MIT. **No licence stated for the weights.** Trained with Ultralytics YOLOv8 on Open Images V7. | The author's written licence for the weights file itself. |
+| Face model | [akanametov/yolo-face](https://github.com/akanametov/yolo-face), `yolov8m-face.pt` | Repository GPL-3.0. Trained on WIDER FACE. | WIDER FACE is offered for non-commercial research. **Not cleared: faces stay off.** |
 | Training library | [Ultralytics](https://github.com/ultralytics/ultralytics) | AGPL-3.0 | None while this module stays AGPL and public. |
 
 ## Results
@@ -23,27 +32,35 @@ not in this repository and the service must not be deployed for public use until
 24 real car photographs, CPU only (4 cores), about 1.9 seconds a photo:
 
 - Number plates on the main car: 16 of 16 caught. Nearly every background plate caught.
-- Faces: most faces in a crowd caught, down to small ones; side-on and hidden faces are missed.
+- Faces (only with `BLUR_FACES=true`): most faces in a crowd caught, down to small ones; side-on and hidden faces are missed.
 - Wrong blurs: small ones on 2 of 24 photos (a fog light, a show placard).
 
+Plates only, in a container held to 2 CPUs and 2 GB: about 2.8 seconds a photo, 0.4 GB idle and 1.23 GB after 72
+photos in a row, not growing. (With the face model loaded as well it reached 1.94 GB after three photos.)
+
 These were tidy, Commons-style photographs. It has not been measured on photos straight from a phone.
-**It will miss some plates and faces.** A person should still look before a photo is published.
+**It will miss some plates, and in the default mode it blurs no faces at all.** A person should still look before a
+photo is published, above all one with people in it.
 
 ## Use
 
 ```
 POST /blur      body: image bytes (JPEG, PNG or WebP)      Authorization: Bearer $BLUR_TOKEN
-  200  image/jpeg, with X-Blur-Plates, X-Blur-Faces, X-Blur-Dropped
+  200  image/jpeg, with X-Blur-Plates, X-Blur-Faces, X-Blur-Dropped, X-Blur-Mode, X-Velum-Source
   401 / 413 / 422 / 5xx  no image
-GET  /health
+GET  /health    {"ok", "mode", "source"}
+GET  /source    redirects to the source code
 ```
 
 **Any answer other than 200 means the photo was not made safe.** The caller must hold it for a person, never
 publish the original. A detection larger than 12% of the photo is treated as a mistake: it is not blurred and is
-counted in `X-Blur-Dropped`.
+counted in `X-Blur-Dropped`. `X-Blur-Faces` is always sent, and is `0` in plates-only mode; `X-Blur-Mode` is `plates`
+or `plates+faces`, so a caller can tell "no faces found" from "faces not looked for".
 
 Settings: `BLUR_TOKEN` (required; with none set every request is refused), `BLUR_PLATE_THRESHOLD` (0.4),
-`BLUR_FACE_THRESHOLD` (0.5), `BLUR_MODELS` (folder holding `plates.onnx` and `faces.onnx`), `PORT`.
+`BLUR_FACES` (faces are blurred only when this is exactly `true`; then `faces.onnx` must be present),
+`BLUR_FACE_THRESHOLD` (0.5), `BLUR_MODELS` (folder holding `plates.onnx`, and `faces.onnx` when faces are on),
+`VELUM_SOURCE_URL` (where this copy's source is), `PORT`.
 
 Run it on a private network, reachable only by the service that calls it.
 
@@ -52,11 +69,12 @@ Run it on a private network, reachable only by the service that calls it.
 The published weights are PyTorch pickles, a format that can run code when loaded. The service never loads one.
 `scripts/convert.py` checks each file's SHA-256 against the recorded value, loads it once and writes ONNX to
 `models/`. The service image installs only `requirements.txt` (onnxruntime, numpy, Pillow, FastAPI): about 200 MB,
-plus about 270 MB of models.
+plus about 170 MB for the plate model (about 100 MB more with the face model).
 
 ```
 pip install -r requirements-convert.txt
-python scripts/convert.py path/to/best.pt path/to/yolov8m-face.pt
+python scripts/convert.py path/to/best.pt                          # plates only
+python scripts/convert.py path/to/best.pt path/to/yolov8m-face.pt  # with faces, for BLUR_FACES=true
 docker build -t movendo-velum .
 ```
 
@@ -70,7 +88,7 @@ BLUR_TOKEN=test python -m pytest tests
 ## Credits
 
 - Plate model: Varun Gupta, dashcam_anonymizer. Training images: Google Open Images V7.
-- Face model: akanametov, yolo-face. Training images: WIDER FACE (Multimedia Laboratory, The Chinese University of Hong Kong).
+- Face model (off by default, not shipped or needed): akanametov, yolo-face. Training images: WIDER FACE (Multimedia Laboratory, The Chinese University of Hong Kong).
 - YOLOv8: Ultralytics.
 - ONNX Runtime (MIT), NumPy (BSD), Pillow (MIT-CMU), FastAPI (MIT).
 
