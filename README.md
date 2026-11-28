@@ -94,5 +94,8 @@ BLUR_TOKEN=test python -m pytest tests
 
 ## Licence
 
+Velum is AGPL-3.0 because the tools it's built on are, and because a privacy tool should stay open. Run a changed
+copy as a service and you share the changes too.
+
 GNU Affero General Public License v3.0 (see `LICENSE`). If you run a changed version of this service for others to
 use over a network, the AGPL asks you to offer them your source.
