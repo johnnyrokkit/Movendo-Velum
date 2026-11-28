@@ -1,0 +1,5 @@
+# Only for scripts/convert.py, run once on a developer machine. Never installed in the service image.
+ultralytics==8.4.220
+onnx==1.23.2
+onnxslim
+dill
