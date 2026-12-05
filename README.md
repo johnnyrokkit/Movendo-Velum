@@ -16,14 +16,13 @@ This service's source code is at <https://github.com/johnnyrokkit/Movendo-Velum>
 address in `X-Velum-Source`, `/health` reports it, and `GET /source` redirects to it, so a site that uses the service
 can show its users where the source is. If you run a changed copy, set `VELUM_SOURCE_URL` to your own source.
 
-## Status: not for production yet
+## Status: plates ready, switched off by its user; faces not cleared
 
-The detection works (see Results). No model weights are in this repository. The plate model is close to clear and
-waits on its author's word; the face model is not cleared, which is why faces are off by default:
+The plate detection works (see Results). No model weights are in this repository, and none will be.
 
-| Part | Source | Stated licence | Open question |
+| Part | Source | Stated licence | How it is used here |
 |---|---|---|---|
-| Plate model | [varungupta31/dashcam_anonymizer](https://github.com/varungupta31/dashcam_anonymizer), `best.pt` | Code MIT. **No licence stated for the weights.** Trained with Ultralytics YOLOv8 on Open Images V7. | The author's written licence for the weights file itself. |
+| Plate model | [varungupta31/dashcam_anonymizer](https://github.com/varungupta31/dashcam_anonymizer), `best.pt` | Code MIT. **No licence is published for the weights file.** Trained with Ultralytics YOLOv8 on Open Images V7. | Used as if under the repository's MIT licence. The author was asked on Nov 28 and Dec 1, 2026 and has not answered. It will be removed or replaced on request. See `ATTRIBUTION.md`. |
 | Face model | [akanametov/yolo-face](https://github.com/akanametov/yolo-face), `yolov8m-face.pt` | Repository GPL-3.0. Trained on WIDER FACE. | WIDER FACE is offered for non-commercial research. **Not cleared: faces stay off.** |
 | Training library | [Ultralytics](https://github.com/ultralytics/ultralytics) | AGPL-3.0 | None while this module stays AGPL and public. |
 
@@ -60,7 +59,7 @@ or `plates+faces`, so a caller can tell "no faces found" from "faces not looked 
 Settings: `BLUR_TOKEN` (required; with none set every request is refused), `BLUR_PLATE_THRESHOLD` (0.4),
 `BLUR_FACES` (faces are blurred only when this is exactly `true`; then `faces.onnx` must be present),
 `BLUR_FACE_THRESHOLD` (0.5), `BLUR_MODELS` (folder holding `plates.onnx`, and `faces.onnx` when faces are on),
-`VELUM_SOURCE_URL` (where this copy's source is), `PORT`.
+`VELUM_SOURCE_URL` (where this copy's source is), `VELUM_PLATES_URL` and `VELUM_PLATES_SHA256` (see Models), `PORT`.
 
 Run it on a private network, reachable only by the service that calls it.
 
@@ -70,6 +69,16 @@ The published weights are PyTorch pickles, a format that can run code when loade
 `scripts/convert.py` checks each file's SHA-256 against the recorded value, loads it once and writes ONNX to
 `models/`. The service image installs only `requirements.txt` (onnxruntime, numpy, Pillow, FastAPI): about 200 MB,
 plus about 170 MB for the plate model (about 100 MB more with the face model).
+
+Where the model lives. The converted `plates.onnx` is kept privately by whoever runs the service, never in this
+repository. Two ways to give it to a running copy:
+
+- **Fetched at start (a build straight from this repository).** Set `VELUM_PLATES_URL` to an https address the file
+  can be downloaded from (for example a signed address of an object in private storage) and `VELUM_PLATES_SHA256` to
+  its SHA-256. `velum/fetch_model.py` runs before the service: it downloads the file once, checks the hash, and the
+  service does not start if either is missing or wrong. The address is never logged.
+- **Already on disk.** Mount a volume at the models folder, or build the image with the file in `models/`. It is used
+  as it is, and checked when `VELUM_PLATES_SHA256` is set.
 
 ```
 pip install -r requirements-convert.txt
@@ -87,7 +96,7 @@ BLUR_TOKEN=test python -m pytest tests
 
 ## Credits
 
-- Plate model: Varun Gupta, dashcam_anonymizer. Training images: Google Open Images V7.
+- Plate model: Varun Gupta, dashcam_anonymizer (see `ATTRIBUTION.md`). Training images: Google Open Images V7.
 - Face model (off by default, not shipped or needed): akanametov, yolo-face. Training images: WIDER FACE (Multimedia Laboratory, The Chinese University of Hong Kong).
 - YOLOv8: Ultralytics.
 - ONNX Runtime (MIT), NumPy (BSD), Pillow (MIT-CMU), FastAPI (MIT).
